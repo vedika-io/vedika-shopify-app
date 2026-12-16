@@ -162,18 +162,6 @@
     return wrap;
   }
 
-  function makeSelect(signs, selected, id) {
-    var sel = mk('select', 'vedika-select');
-    if (id) sel.id = id;
-    for (var i = 0; i < signs.length; i++) {
-      var opt = mk('option', null, signs[i].symbol + ' ' + signs[i].name);
-      opt.value = signs[i].id;
-      if (signs[i].id === selected) opt.selected = true;
-      sel.appendChild(opt);
-    }
-    return sel;
-  }
-
   // =========================================================================
   // HOROSCOPE RENDERER
   // =========================================================================
@@ -283,88 +271,152 @@
   // COMPATIBILITY RENDERER
   // =========================================================================
 
+  // The matching route compares two birth charts, so it is a POST with both births.
+  var MATCH_ROUTE = '/astrology/matching/ashtakoota';
+  var PARTNERS = [['male', 'Male partner'], ['female', 'Female partner']];
+  var MISSING_DETAILS = 'Enter the birth date, time and city for both people.';
+  var BAD_DETAILS = 'Please check both birth dates, times and cities. If a city is not found, try the nearest large city.';
+  var UNAVAILABLE = 'Matching is unavailable right now. Please try again.';
+
+  function postMatch(url, people, lang) {
+    if (lang && lang !== 'en') url += '?lang=' + encodeURIComponent(lang);
+    return fetch(url, {
+      method: 'POST',
+      headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify(people)
+    })
+      .then(function (r) {
+        if (!r.ok) { var e = new Error('API returned ' + r.status); e.status = r.status; throw e; }
+        return r.json();
+      })
+      .then(function (j) {
+        var d = j && j.data;
+        // Never show a score the service did not send.
+        if (!d || j.success === false || typeof d.total_points !== 'number' || !(d.maximum_points > 0)) {
+          throw new Error('Unexpected response');
+        }
+        return { data: d, sample: !!(j.meta && j.meta.sample) };
+      });
+  }
+
+  function addInput(parent, type, label) {
+    var wrap = mk('label', 'vedika-field');
+    wrap.appendChild(mk('span', null, label));
+    var input = mk('input', 'vedika-input');
+    input.type = type;
+    if (type === 'text') input.maxLength = 100;
+    wrap.appendChild(input);
+    parent.appendChild(wrap);
+    return input;
+  }
+
   function renderCompatibility(container) {
     var cfg = getConfig(container);
-    var sign1 = (container.getAttribute('data-sign') || 'aries').toLowerCase();
-    var sign2 = (container.getAttribute('data-sign2') || 'leo').toLowerCase();
+    var lang = cfg.lang;
     container.setAttribute('data-theme', cfg.theme);
-    var resultDiv;
+    var fields = {};
+    var button, resultDiv;
+    var busy = false;
 
     function buildUI() {
       clear(container);
-      container.appendChild(makeHeader('❤', 'Zodiac Compatibility', 'Ashtakoot'));
+      container.appendChild(makeHeader('❤', 'Compatibility', 'Ashtakoot'));
 
-      var row = mk('div', 'vedika-input-row');
-      var sel1 = makeSelect(SIGNS, sign1, 'vedika-cs1-' + container.getAttribute('data-block-id'));
-      var sel2 = makeSelect(SIGNS, sign2, 'vedika-cs2-' + container.getAttribute('data-block-id'));
-      var btn = mk('button', 'vedika-btn', 'Check');
-      btn.addEventListener('click', function () {
-        sign1 = sel1.value;
-        sign2 = sel2.value;
-        loadResult();
+      PARTNERS.forEach(function (p) {
+        var group = mk('fieldset', 'vedika-person');
+        group.appendChild(mk('legend', null, p[1]));
+        fields[p[0]] = {
+          date: addInput(group, 'date', 'Birth date'),
+          time: addInput(group, 'time', 'Birth time'),
+          place: addInput(group, 'text', 'Birth city')
+        };
+        container.appendChild(group);
       });
-      row.appendChild(sel1);
-      row.appendChild(sel2);
-      row.appendChild(btn);
-      container.appendChild(row);
+
+      button = mk('button', 'vedika-btn', 'Check');
+      button.type = 'button';
+      button.addEventListener('click', loadResult);
+      container.appendChild(button);
 
       resultDiv = mk('div', 'vedika-compat-result');
       container.appendChild(resultDiv);
       container.appendChild(makeFooter());
     }
 
-    function loadResult() {
-      clear(resultDiv);
-      var ld = mk('div', 'vedika-loading');
-      ld.appendChild(mk('div', 'vedika-loading__spinner'));
-      resultDiv.appendChild(ld);
-
-      apiFetch(cfg.base, '/astrology/ashtakoota', cfg.lang)
-        .then(renderResult)
-        .catch(function (e) {
-          clear(resultDiv);
-          resultDiv.appendChild(mk('p', 'vedika-error__text', e.message));
-        });
+    function readPeople() {
+      var people = {};
+      for (var i = 0; i < PARTNERS.length; i++) {
+        var side = PARTNERS[i][0];
+        var f = fields[side];
+        var person = { date: f.date.value, time: f.time.value, place: String(f.place.value).trim() };
+        if (!person.date || !person.time || !person.place) return null;
+        people[side] = person;
+      }
+      return people;
     }
 
-    function renderResult(data) {
+    function showMessage(message) {
       clear(resultDiv);
-      var info1 = getSign(sign1);
-      var info2 = getSign(sign2);
-      var total = data.total_points || 36;
-      var scored = data.received_points || data.scored_points || 28;
-      var pct = Math.round((scored / total) * 100);
+      resultDiv.appendChild(mk('p', 'vedika-error__text', message));
+    }
 
-      var row = mk('div', 'vedika-compat-signs');
-      var s1 = mk('div', 'vedika-compat-sign');
-      s1.appendChild(mk('span', 'vedika-compat-sign__symbol', info1.symbol));
-      s1.appendChild(mk('div', 'vedika-compat-sign__name', info1.name));
-      row.appendChild(s1);
-      row.appendChild(mk('span', 'vedika-compat-heart', '❤'));
-      var s2 = mk('div', 'vedika-compat-sign');
-      s2.appendChild(mk('span', 'vedika-compat-sign__symbol', info2.symbol));
-      s2.appendChild(mk('div', 'vedika-compat-sign__name', info2.name));
-      row.appendChild(s2);
-      resultDiv.appendChild(row);
+    function loadResult() {
+      // One call at a time: every live call is billed.
+      if (busy) return;
+      var people = readPeople();
+      if (!people) { showMessage(MISSING_DETAILS); return; }
+      busy = true;
+      button.disabled = true;
+      clear(resultDiv);
+      var loading = mk('div', 'vedika-loading');
+      loading.appendChild(mk('div', 'vedika-loading__spinner'));
+      resultDiv.appendChild(loading);
 
-      var scoreDiv = mk('div', 'vedika-compat-score');
-      scoreDiv.appendChild(mk('div', 'vedika-compat-score__value', scored + '/' + total));
-      scoreDiv.appendChild(mk('div', 'vedika-compat-score__label', pct + '% Compatible'));
-      resultDiv.appendChild(scoreDiv);
+      postMatch(cfg.base + MATCH_ROUTE, people, lang)
+        .then(renderResult)
+        .catch(function (e) { showMessage(e.status === 400 ? BAD_DETAILS : UNAVAILABLE); })
+        .then(function () { busy = false; button.disabled = false; });
+    }
 
-      if (data.koots && data.koots.length) {
+    function renderResult(match) {
+      clear(resultDiv);
+      var data = match.data;
+      if (match.sample) {
+        resultDiv.appendChild(mk('p', 'vedika-compat-note', 'Sample result: not calculated from the details above.'));
+      }
+
+      var infos = [data.male_info, data.female_info];
+      if (infos[0] && infos[1]) {
+        var signs = mk('div', 'vedika-compat-signs');
+        for (var s = 0; s < infos.length; s++) {
+          if (s) signs.appendChild(mk('span', 'vedika-compat-heart', '❤'));
+          var cell = mk('div', 'vedika-compat-sign');
+          for (var n = 0; n < SIGNS.length; n++) {
+            if (SIGNS[n].name === infos[s].moon_sign) cell.appendChild(mk('span', 'vedika-compat-sign__symbol', SIGNS[n].symbol));
+          }
+          cell.appendChild(mk('div', 'vedika-compat-sign__name', PARTNERS[s][1] + ': Moon in ' + infos[s].moon_sign));
+          signs.appendChild(cell);
+        }
+        resultDiv.appendChild(signs);
+      }
+
+      var score = mk('div', 'vedika-compat-score');
+      score.appendChild(mk('div', 'vedika-compat-score__value', data.total_points + '/' + data.maximum_points));
+      score.appendChild(mk('div', 'vedika-compat-score__label', Math.round((data.total_points / data.maximum_points) * 100) + '% Compatible'));
+      resultDiv.appendChild(score);
+
+      var kootas = Array.isArray(data.guna_kootas) ? data.guna_kootas : [];
+      if (kootas.length) {
         var list = mk('ul', 'vedika-compat-details');
-        for (var i = 0; i < data.koots.length; i++) {
-          var k = data.koots[i];
-          var maxP = k.max_points || k.maxPoints || 8;
-          var gotP = k.received_points || k.receivedPoints || k.points || 0;
-          var barPct = Math.round((gotP / maxP) * 100);
+        for (var i = 0; i < kootas.length; i++) {
+          var k = kootas[i];
+          if (typeof k.points !== 'number' || !(k.maximum_points > 0)) continue;
           var li = mk('li');
-          li.appendChild(mk('span', 'vedika-compat-details__name', k.name || k.koot || ''));
-          li.appendChild(mk('span', null, gotP + '/' + maxP));
+          li.appendChild(mk('span', 'vedika-compat-details__name', k.name || ''));
+          li.appendChild(mk('span', null, k.points + '/' + k.maximum_points));
           var bar = mk('span', 'vedika-compat-details__bar');
           var fill = mk('span', 'vedika-compat-details__fill');
-          fill.style.width = barPct + '%';
+          fill.style.width = Math.round((k.points / k.maximum_points) * 100) + '%';
           bar.appendChild(fill);
           li.appendChild(bar);
           list.appendChild(li);

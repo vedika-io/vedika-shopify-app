@@ -286,7 +286,7 @@
 .vedika-compat-signs { display: flex; align-items: center; justify-content: center; gap: 16px; margin-bottom: 16px; }
 .vedika-compat-sign { text-align: center; }
 .vedika-compat-sign__symbol { font-size: 36px; display: block; }
-.vedika-compat-sign__name { font-size: 13px; font-weight: 600; color: var(--vedika-text); text-transform: capitalize; margin-top: 4px; }
+.vedika-compat-sign__name { font-size: 13px; font-weight: 600; color: var(--vedika-text); margin-top: 4px; }
 .vedika-compat-heart { font-size: 24px; color: var(--vedika-danger); }
 
 .vedika-compat-score { text-align: center; padding: 20px; margin-bottom: 16px; }
@@ -298,7 +298,7 @@
 .vedika-compat-details li:last-child { border-bottom: none; }
 .vedika-compat-details__name { color: var(--vedika-text); flex: 1; }
 .vedika-compat-details__bar { width: 80px; height: 6px; background: var(--vedika-bg-secondary); border-radius: 3px; overflow: hidden; }
-.vedika-compat-details__fill { height: 100%; border-radius: 3px; background: var(--vedika-primary); transition: width 0.5s ease; }
+.vedika-compat-details__fill { display: block; height: 100%; border-radius: 3px; background: var(--vedika-primary); transition: width 0.5s ease; }
 
 /* =========================================================================
    GEMSTONE
@@ -342,10 +342,28 @@
    INPUTS
    ========================================================================= */
 
-.vedika-input-row { display: flex; gap: 12px; margin-bottom: 16px; }
+.vedika-person {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  min-width: 0;
+  margin: 0 0 12px;
+  padding: 12px;
+  border: 1px solid var(--vedika-border);
+  border-radius: var(--vedika-radius-sm);
+}
 
-.vedika-select {
-  flex: 1;
+.vedika-field {
+  display: flex;
+  flex: 1 1 130px;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.vedika-input {
+  box-sizing: border-box;
+  width: 100%;
   padding: 10px 12px;
   border: 1px solid var(--vedika-border);
   border-radius: var(--vedika-radius-sm);
@@ -353,14 +371,16 @@
   color: var(--vedika-text);
   font-family: var(--vedika-font);
   font-size: 14px;
-  cursor: pointer;
 }
 
-.vedika-select:focus {
+.vedika-input:focus {
   outline: none;
   border-color: var(--vedika-primary);
   box-shadow: 0 0 0 3px var(--vedika-primary-light);
 }
+
+.vedika-compat-result { margin-top: 16px; }
+.vedika-compat-note { margin: 0 0 12px; font-size: 13px; text-align: center; }
 
 .vedika-btn {
   padding: 10px 20px;
@@ -376,6 +396,7 @@
 }
 
 .vedika-btn:hover { background: var(--vedika-primary-dark); }
+.vedika-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
 .vedika-btn--outline {
   background: transparent;
@@ -428,5 +449,4 @@
   .vedika-sign-selector { gap: 4px; }
   .vedika-sign-btn { min-width: 44px; padding: 6px 4px; font-size: 9px; }
   .vedika-sign-btn__symbol { font-size: 14px; }
-  .vedika-input-row { flex-direction: column; }
 }

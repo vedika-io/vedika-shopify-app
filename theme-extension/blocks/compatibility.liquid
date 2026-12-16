@@ -1,5 +1,5 @@
 {% comment %}
-  Vedika Compatibility Block — Zodiac compatibility checker (Ashtakoot matching).
+  Vedika Compatibility Block — Ashtakoot matching from two birth dates, times and cities.
   Works with any Shopify theme.
 
   (c) Vedika Intelligence — https://vedika.io
@@ -11,8 +11,6 @@
   class="vedika-shopify-block vedika-compatibility"
   id="vedika-compatibility-{{ block.id }}"
   data-block-id="{{ block.id }}"
-  data-sign="{{ block.settings.default_sign1 }}"
-  data-sign2="{{ block.settings.default_sign2 }}"
   data-lang="{{ block.settings.language }}"
   data-theme="{{ block.settings.color_theme }}"
 >
@@ -38,46 +36,6 @@
     {
       "type": "paragraph",
       "content": "Data comes through this app's proxy at /apps/vedika. The Vedika API key is set on the proxy server, never in the theme."
-    },
-    {
-      "type": "select",
-      "id": "default_sign1",
-      "label": "Default Sign 1",
-      "default": "aries",
-      "options": [
-        { "value": "aries", "label": "Aries" },
-        { "value": "taurus", "label": "Taurus" },
-        { "value": "gemini", "label": "Gemini" },
-        { "value": "cancer", "label": "Cancer" },
-        { "value": "leo", "label": "Leo" },
-        { "value": "virgo", "label": "Virgo" },
-        { "value": "libra", "label": "Libra" },
-        { "value": "scorpio", "label": "Scorpio" },
-        { "value": "sagittarius", "label": "Sagittarius" },
-        { "value": "capricorn", "label": "Capricorn" },
-        { "value": "aquarius", "label": "Aquarius" },
-        { "value": "pisces", "label": "Pisces" }
-      ]
-    },
-    {
-      "type": "select",
-      "id": "default_sign2",
-      "label": "Default Sign 2",
-      "default": "leo",
-      "options": [
-        { "value": "aries", "label": "Aries" },
-        { "value": "taurus", "label": "Taurus" },
-        { "value": "gemini", "label": "Gemini" },
-        { "value": "cancer", "label": "Cancer" },
-        { "value": "leo", "label": "Leo" },
-        { "value": "virgo", "label": "Virgo" },
-        { "value": "libra", "label": "Libra" },
-        { "value": "scorpio", "label": "Scorpio" },
-        { "value": "sagittarius", "label": "Sagittarius" },
-        { "value": "capricorn", "label": "Capricorn" },
-        { "value": "aquarius", "label": "Aquarius" },
-        { "value": "pisces", "label": "Pisces" }
-      ]
     },
     {
       "type": "select",

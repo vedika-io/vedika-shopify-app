@@ -7,7 +7,8 @@
  * `timestamp` and an HMAC-SHA256 `signature`. This handler:
  *   1. verifies the signature with the app's client secret,
  *   2. rejects stale timestamps and, if configured, other shops,
- *   3. forwards only the exact GET routes the blocks use,
+ *   3. forwards only the exact routes the blocks use (GET, and one POST for matching,
+ *      whose body is rebuilt from the two birth dates, times and cities),
  *   4. adds the Vedika key server-side (live mode) or uses the keyless
  *      sandbox (sandbox mode, mock data, no billing).
  * The browser never receives the key.
@@ -26,6 +27,7 @@ export const SIGNS = [
   'libra', 'scorpio', 'sagittarius', 'capricorn', 'aquarius', 'pisces',
 ];
 export const MAX_TIMESTAMP_SKEW_SECONDS = 300;
+export const MAX_BODY_BYTES = 2048;
 const LANGS = /^[a-z]{2}$/;
 
 /**
@@ -49,7 +51,8 @@ export function verifyAppProxySignature(searchParams, secret) {
 
 /**
  * Map a proxy path (segments after the proxy prefix) to one Vedika operation.
- * Returns null for anything that is not an exact, known widget route.
+ * Returns null for anything that is not an exact, known widget route. A route is GET
+ * unless it says otherwise.
  * `live` is the keyed path; `sandbox` is the keyless mock-data path.
  */
 export function resolveVedikaRoute(segments) {
@@ -67,7 +70,33 @@ export function resolveVedikaRoute(segments) {
   if (a === 'crystals' && b === 'by-zodiac' && SIGNS.includes(c)) {
     return { live: `/v2/crystals/by-zodiac/${c}`, sandbox: `/sandbox/crystals/by-zodiac/${c}`, query: ['lang'] };
   }
+  if (a === 'astrology' && b === 'matching' && c === 'ashtakoota') {
+    return { method: 'POST', live: '/v2/astrology/matching/ashtakoota', sandbox: '/sandbox/astrology/matching/ashtakoota', query: ['lang'] };
+  }
   return null;
+}
+
+/**
+ * The signature does not cover the body, so only these six values are ever forwarded.
+ * Returns null unless both partners have a date, a time and a city.
+ */
+function matchingBody(raw) {
+  let input;
+  try {
+    input = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  const body = {};
+  for (const side of ['male', 'female']) {
+    const { date, time, place } = input?.[side] ?? {};
+    const city = typeof place === 'string' ? place.trim() : '';
+    if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+    if (typeof time !== 'string' || !/^\d{2}:\d{2}$/.test(time)) return null;
+    if (!city || city.length > 100) return null;
+    body[side] = { date, time, place: city };
+  }
+  return body;
 }
 
 function json(status, body) {
@@ -91,7 +120,7 @@ function cleanQuery(name, value) {
  * }
  */
 export async function handleAppProxyRequest(request, env, { fetchImpl = fetch, nowSeconds = () => Math.floor(Date.now() / 1000) } = {}) {
-  if (request.method !== 'GET') return json(405, { error: 'method not allowed' });
+  if (request.method !== 'GET' && request.method !== 'POST') return json(405, { error: 'method not allowed' });
   const url = new URL(request.url);
   if (!verifyAppProxySignature(url.searchParams, env.SHOPIFY_API_SECRET)) return json(401, { error: 'invalid app proxy signature' });
   const timestamp = Number(url.searchParams.get('timestamp'));
@@ -104,6 +133,16 @@ export async function handleAppProxyRequest(request, env, { fetchImpl = fetch, n
   if (!url.pathname.startsWith(`${prefix}/`)) return json(404, { error: 'not found' });
   const route = resolveVedikaRoute(url.pathname.slice(prefix.length + 1).split('/'));
   if (!route) return json(404, { error: 'not found' });
+  const method = route.method || 'GET';
+  if (request.method !== method) return json(405, { error: 'method not allowed' });
+
+  let body;
+  if (method === 'POST') {
+    const raw = await request.text();
+    if (Buffer.byteLength(raw) > MAX_BODY_BYTES) return json(413, { error: 'request body too large' });
+    body = matchingBody(raw);
+    if (!body) return json(400, { error: 'both birth dates, times and cities are required' });
+  }
 
   const live = env.VEDIKA_MODE === 'live';
   if (live && !env.VEDIKA_API_KEY) return json(500, { error: 'proxy key not configured' });
@@ -117,7 +156,9 @@ export async function handleAppProxyRequest(request, env, { fetchImpl = fetch, n
   const headers = { Accept: 'application/json' };
   if (live) headers.Authorization = `Bearer ${env.VEDIKA_API_KEY}`;
 
-  const reply = await fetchImpl(upstream, { method: 'GET', headers });
+  if (body) headers['Content-Type'] = 'application/json';
+
+  const reply = await fetchImpl(upstream, { method, headers, body: body && JSON.stringify(body) });
   return new Response(reply.body, {
     status: reply.status,
     headers: {

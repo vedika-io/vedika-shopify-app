@@ -9,7 +9,7 @@ Add horoscopes, tarot, compatibility checkers, and gemstone recommendations to a
 |-------|------|-------------|
 | **Horoscope** | `blocks/horoscope.liquid` | Daily/weekly/monthly horoscope with 12-sign selector |
 | **Tarot** | `blocks/tarot.liquid` | Card of the Day with keywords and affirmation |
-| **Compatibility** | `blocks/compatibility.liquid` | Ashtakoot zodiac compatibility checker |
+| **Compatibility** | `blocks/compatibility.liquid` | Ashtakoot matching from two birth dates, times and cities |
 | **Gemstone** | `blocks/gemstone.liquid` | Zodiac-specific gemstone and crystal recommendations |
 
 ## How the API key is kept off the storefront
@@ -129,7 +129,7 @@ vedika-shopify-app/
 
 ## Routes the proxy forwards
 
-Only these GET routes are forwarded. Everything else gets 404 and never reaches Vedika. Only `lang` (two lowercase letters) is passed through; Shopify's own parameters are dropped.
+Only these routes are forwarded. Everything else gets 404 (or 405 for the wrong method) and never reaches Vedika. All are GET except matching, which is a POST. Only `lang` (two lowercase letters) is passed through in the query; Shopify's own parameters are dropped.
 
 | Block | Proxy path (under `/apps/vedika`) | `VEDIKA_MODE=live` (keyed) | `VEDIKA_MODE=sandbox` (keyless mock) |
 |-------|-----------------------------------|----------------------------|--------------------------------------|
@@ -137,10 +137,20 @@ Only these GET routes are forwarded. Everything else gets 404 and never reaches 
 | Horoscope, weekly or monthly | `/horoscope/:sign/weekly`, `/horoscope/:sign/monthly` | `GET /v2/astrology/horoscope/:sign/:period` | `GET /sandbox/horoscope/:sign/:period` |
 | Tarot | `/tarot/card-of-the-day` | `GET /v2/tarot/card-of-the-day` | `GET /sandbox/tarot/card-of-the-day` |
 | Gemstone | `/crystals/by-zodiac/:sign` | `GET /v2/crystals/by-zodiac/:sign` | `GET /sandbox/crystals/by-zodiac/:sign` |
+| Compatibility | `POST /astrology/matching/ashtakoota` | `POST /v2/astrology/matching/ashtakoota` | `POST /sandbox/astrology/matching/ashtakoota` |
 
-Known gaps, unchanged by the key fix:
+### Compatibility matching
 
-- **Compatibility** requests `/astrology/ashtakoota`. No public GET operation matches a sign pair (the published Ashtakoot operation, `POST /v2/astrology/ashtakoot-match`, compares two birth charts), so the proxy returns 404 and the block shows an error. The keyless sandbox path also returned 404 when checked on 2026-09-17.
+The block asks the shopper for two birth dates, times and cities and sends them as `{"male": {"date", "time", "place"}, "female": {...}}`. Shopify's signature does not cover the request body, so the proxy rebuilds it from those six values and refuses a body over 2 KB.
+
+- In `sandbox` mode the score is a fixed sample, whatever is entered, and the block says so.
+- In `live` mode every check is a billed call.
+- Birth details are personal data. They pass through your proxy to Vedika to calculate the score, so cover this in your store's privacy notice.
+
+If you run an older copy of this app, update the proxy server and the theme extension together.
+
+Known gap, unchanged by the key fix:
+
 - **Gemstone** now requests the sign-specific route. Its renderer reads `birthstones`, `supporting_crystals` and `balancing_crystals`, but the sandbox response on 2026-09-17 carried `sign` and `crystals`, so the block may render little until the renderer is updated.
 
 ## Compatibility

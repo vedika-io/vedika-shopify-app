@@ -10,13 +10,25 @@
  */
 import { createServer } from 'node:http';
 import { Readable } from 'node:stream';
-import { handleAppProxyRequest } from './vedika-app-proxy.mjs';
+import { handleAppProxyRequest, MAX_BODY_BYTES } from './vedika-app-proxy.mjs';
 
 const port = Number(process.env.PORT || 8787);
 
+// Keeps at most one chunk past the limit, enough for the handler to answer 413.
+async function readBody(req) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    if (size <= MAX_BODY_BYTES) chunks.push(chunk);
+    size += chunk.length;
+  }
+  return Buffer.concat(chunks);
+}
+
 createServer(async (req, res) => {
   try {
-    const request = new Request(new URL(req.url, `http://${req.headers.host || 'localhost'}`), { method: req.method });
+    const body = req.method === 'POST' ? await readBody(req) : undefined;
+    const request = new Request(new URL(req.url, `http://${req.headers.host || 'localhost'}`), { method: req.method, body });
     const response = await handleAppProxyRequest(request, process.env);
     res.writeHead(response.status, Object.fromEntries(response.headers));
     if (response.body) Readable.fromWeb(response.body).pipe(res);
@@ -25,6 +37,6 @@ createServer(async (req, res) => {
     res.writeHead(502, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
     res.end('{"error":"upstream unavailable"}');
   }
-}).listen(port, () => {
-  console.log(`vedika app proxy listening on :${port} (mode ${process.env.VEDIKA_MODE === 'live' ? 'live' : 'sandbox'})`);
+}).listen(port, function () {
+  console.log(`vedika app proxy listening on :${this.address().port} (mode ${process.env.VEDIKA_MODE === 'live' ? 'live' : 'sandbox'})`);
 });
