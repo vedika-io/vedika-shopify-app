@@ -441,75 +441,77 @@
     var sign = (container.getAttribute('data-sign') || 'aries').toLowerCase();
     container.setAttribute('data-theme', cfg.theme);
 
+    var seq = 0;
+
     function load(s) {
       sign = s;
+      var mine = ++seq;
       showLoading(container, 'Finding your gemstones...');
-      apiFetch(cfg.base, '/crystals/by-zodiac/' + sign, cfg.lang)
-        .then(render)
-        .catch(function (e) { showError(container, e.message, function () { load(sign); }); });
+      apiFetch(cfg.base, '/crystals/by-zodiac/' + s, cfg.lang)
+        .then(function (data) { if (seq === mine) render(data); })
+        .catch(function (e) { if (seq === mine) showError(container, e.message, function () { load(s); }); });
+    }
+
+    // The route serves data.crystals: an array of named objects. Only entries with
+    // a real name are shown; every other field is optional reference text.
+    function usableCrystals(data) {
+      var list = data && data.crystals;
+      if (!Array.isArray(list)) throw new Error('Unexpected response: no crystal list');
+      var out = [];
+      for (var i = 0; i < list.length; i++) {
+        var c = list[i];
+        if (c && typeof c === 'object' && typeof c.name === 'string' && c.name.trim()) out.push(c);
+      }
+      if (list.length && !out.length) throw new Error('Unexpected response: crystals have no names');
+      return out;
+    }
+
+    function textList(v) {
+      if (!Array.isArray(v)) return '';
+      return v.filter(function (x) { return typeof x === 'string' && x.trim(); }).join(', ');
+    }
+
+    function referenceLine(c) {
+      var parts = [];
+      if (typeof c.color === 'string' && c.color.trim()) parts.push('Color: ' + c.color);
+      if (typeof c.element === 'string' && c.element.trim()) parts.push('Element: ' + c.element);
+      if (typeof c.hardness === 'number' && isFinite(c.hardness)) parts.push('Hardness: ' + c.hardness);
+      [['Planets', c.planets], ['Chakras', c.chakras], ['Properties', c.healingProperties]].forEach(function (f) {
+        var t = textList(f[1]);
+        if (t) parts.push(f[0] + ': ' + t);
+      });
+      return parts.join(' · ');
+    }
+
+    function crystalCard(c) {
+      var name = c.name.trim();
+      var sec = mk('div', 'vedika-gemstone-section');
+      var list = mk('div', 'vedika-gemstone-list');
+      var gem = mk('div', 'vedika-gemstone-item vedika-gemstone-item--primary');
+      gem.appendChild(mk('span', 'vedika-gemstone-item__icon', GEMSTONE_ICONS[name] || '💎'));
+      gem.appendChild(mk('span', 'vedika-gemstone-item__name', name));
+      list.appendChild(gem);
+      sec.appendChild(list);
+      if (typeof c.description === 'string' && c.description.trim()) {
+        sec.appendChild(mk('div', 'vedika-prediction', c.description));
+      }
+      var ref = referenceLine(c);
+      if (ref) sec.appendChild(mk('div', 'vedika-gemstone-section__label', ref));
+      return sec;
     }
 
     function render(data) {
+      var crystals = usableCrystals(data);
       clear(container);
       var info = getSign(sign);
 
       container.appendChild(makeHeader('💎', info.name + ' Gemstones', 'Vedic'));
       container.appendChild(makeSignSelector(sign, load));
 
-      // Birthstones
-      if (data.birthstones && data.birthstones.length) {
-        var bsDiv = mk('div', 'vedika-gemstone-section');
-        bsDiv.appendChild(mk('div', 'vedika-gemstone-section__label', 'Primary Birthstones'));
-        var bsList = mk('div', 'vedika-gemstone-list');
-        for (var i = 0; i < data.birthstones.length; i++) {
-          var name = data.birthstones[i];
-          var gem = mk('div', 'vedika-gemstone-item vedika-gemstone-item--primary');
-          var icon = GEMSTONE_ICONS[name] || '💎';
-          gem.appendChild(mk('span', 'vedika-gemstone-item__icon', icon));
-          gem.appendChild(mk('span', 'vedika-gemstone-item__name', name));
-          bsList.appendChild(gem);
-        }
-        bsDiv.appendChild(bsList);
-        container.appendChild(bsDiv);
+      if (!crystals.length) {
+        container.appendChild(mk('div', 'vedika-prediction', 'No gemstones were returned for ' + info.name + '.'));
       }
-
-      // Supporting crystals
-      if (data.supporting_crystals && data.supporting_crystals.length) {
-        var scDiv = mk('div', 'vedika-gemstone-section');
-        scDiv.appendChild(mk('div', 'vedika-gemstone-section__label', 'Supporting Crystals'));
-        var scList = mk('div', 'vedika-gemstone-list');
-        for (var j = 0; j < data.supporting_crystals.length; j++) {
-          var sName = data.supporting_crystals[j];
-          var sGem = mk('div', 'vedika-gemstone-item');
-          var sIcon = GEMSTONE_ICONS[sName] || '⭐';
-          sGem.appendChild(mk('span', 'vedika-gemstone-item__icon', sIcon));
-          sGem.appendChild(mk('span', 'vedika-gemstone-item__name', sName));
-          scList.appendChild(sGem);
-        }
-        scDiv.appendChild(scList);
-        container.appendChild(scDiv);
-      }
-
-      // Balancing crystals
-      if (data.balancing_crystals && data.balancing_crystals.length) {
-        var bcDiv = mk('div', 'vedika-gemstone-section');
-        bcDiv.appendChild(mk('div', 'vedika-gemstone-section__label', 'Balancing Crystals'));
-        var bcList = mk('div', 'vedika-gemstone-list');
-        for (var k = 0; k < data.balancing_crystals.length; k++) {
-          var bName = data.balancing_crystals[k];
-          var bGem = mk('div', 'vedika-gemstone-item vedika-gemstone-item--balance');
-          bGem.appendChild(mk('span', 'vedika-gemstone-item__icon', '🔮'));
-          bGem.appendChild(mk('span', 'vedika-gemstone-item__name', bName));
-          bcList.appendChild(bGem);
-        }
-        bcDiv.appendChild(bcList);
-        container.appendChild(bcDiv);
-      }
-
-      // Guidance
-      if (data.guidance) {
-        container.appendChild(mk('div', 'vedika-prediction', data.guidance));
-      }
+      for (var i = 0; i < crystals.length; i++) container.appendChild(crystalCard(crystals[i]));
 
       container.appendChild(makeFooter());
     }

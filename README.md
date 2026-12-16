@@ -149,10 +149,6 @@ The block asks the shopper for two birth dates, times and cities and sends them 
 
 If you run an older copy of this app, update the proxy server and the theme extension together.
 
-Known gap, unchanged by the key fix:
-
-- **Gemstone** now requests the sign-specific route. Its renderer reads `birthstones`, `supporting_crystals` and `balancing_crystals`, but the sandbox response on 2026-09-17 carried `sign` and `crystals`, so the block may render little until the renderer is updated.
-
 ## Compatibility
 
 Works with all Shopify themes including:
