@@ -13,7 +13,7 @@ scopes = "write_app_proxy"
 redirect_urls = [ "https://api.vedika.io/shopify/auth/callback" ]
 
 [webhooks]
-api_version = "2024-10"
+api_version = "2026-10"
 
 [app_proxy]
 # Storefront requests to https://<shop>/apps/vedika/* are forwarded here with a
